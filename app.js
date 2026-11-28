@@ -1362,7 +1362,8 @@ function makeRoomSB(name){
       if(!timer)timer=setTimeout(flush,100);return Promise.resolve();},
     peers:()=>cached,
     onPeers(h){hs.add(h);setTimeout(()=>h({peers:cached}));return()=>hs.delete(h);},
-    on(ev,fn){evs[ev]=fn;},
+    // Her olay türü için kanal dinleyicisi gerekir; yalnızca sig/g/in hazır bağlıydı, qm/inv/frq/rv/afkw canlıda hiç ulaşmıyordu
+    on(ev,fn){if(!(ev in evs)&&!['sig','g','in'].includes(ev))ch.on('broadcast',{event:ev},({payload})=>{const f=evs[ev];if(f)f(payload);});evs[ev]=fn;},
     send(ev,payload){if(!subscribed)return;ch.send({type:'broadcast',event:ev,payload}).catch(()=>{});},
     leave(){subscribed=false;try{ch.untrack();}catch(e){}return sb.removeChannel(ch);},
     ready:null};
@@ -1808,6 +1809,11 @@ async function leaveRoom(silent,why){
 }
 function closeRoom(msg,why='host'){leaveRoom(false,why).then(()=>{$('netMsg').textContent=msg;});}
 $('leaveRoom').onclick=()=>{if(inRankedMatch()&&!confirmLeave())return;leaveRoom(false);};
+// Oda davet linki: arkadaşa atılınca doğrudan bu odaya girer (yeni oyuncu önce takma adını seçer)
+$('shareRoom').onclick=async()=>{const c=NET.code;if(!c)return;const url=location.origin+'/?join='+c;const b=$('shareRoom');
+  const done=t=>{b.textContent=t;setTimeout(()=>{b.textContent='🔗 Davet linki';},1600);};
+  if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:'Zkpball',text:`${prof.name||'Bir arkadaşın'} seni Zkpball odasına çağırıyor!`,url});return;}catch(e){if(e&&e.name==='AbortError')return;}}
+  try{await navigator.clipboard.writeText(url);done('Link kopyalandı');}catch(e){prompt('Davet linki:',url);}};
 $('copyCode').onclick=()=>{const t=NET.code||'';const done=ok=>{const b=$('copyCode');b.textContent=ok?'Kopyalandı':'Kod: '+t;setTimeout(()=>{b.innerHTML='Kod: <b id="rCode"></b>';$('rCode').textContent=NET.code||'';},1400);};
   try{navigator.clipboard.writeText(t).then(()=>done(true),()=>done(false));}catch(e){done(false);}};
 
