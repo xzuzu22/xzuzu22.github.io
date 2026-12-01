@@ -341,8 +341,14 @@ function ballWalls(b){
   const r=b.r,E=PH.we;let hit=false;
   if(Math.abs(b.y)>GH-2){ if(Math.abs(b.x)>FW-r){const s=Math.sign(b.x);b.x=s*(FW-r);if(b.vx*s>0)b.vx*=-E;hit=true;} }
   else if(Math.abs(b.x)>FW-1){
-    if(Math.abs(b.y)>GH-r){const s=Math.sign(b.y);b.y=s*(GH-r);if(b.vy*s>0)b.vy*=-0.05;}
-    if(Math.abs(b.x)>FW+GD-r){const s=Math.sign(b.x);b.x=s*(FW+GD-r);if(b.vx*s>0)b.vx*=-0.05;}
+    // Haxball ağı: direk kenarından (FW+8) başlayan 90°'lik yay köşeler (yarıçap 22), arka çizgi FW+30; ağ sekmesi 0.1×0.5
+    const sx=Math.sign(b.x),sy=Math.sign(b.y)||1,ax=Math.abs(b.x),ay=Math.abs(b.y),cx=FW+8,NR=GD-8,cy=GH-NR;
+    if(ax>cx&&ay>cy){const dx=ax-cx,dy=ay-cy,d=Math.hypot(dx,dy),lim=NR-r;
+      if(d>lim){const nx=dx/d,ny=dy/d;b.x=sx*(cx+nx*lim);b.y=sy*(cy+ny*lim);const vn=b.vx*sx*nx+b.vy*sy*ny;if(vn>0){const k=1.05*vn;b.vx-=sx*nx*k;b.vy-=sy*ny*k;}}}
+    else{
+      if(ay>GH-r){b.y=sy*(GH-r);if(b.vy*sy>0)b.vy*=-0.05;}
+      if(ax>FW+GD-r){b.x=sx*(FW+GD-r);if(b.vx*sx>0)b.vx*=-0.05;}
+    }
   }
   if(Math.abs(b.y)>FH-r){const s=Math.sign(b.y);b.y=s*(FH-r);if(b.vy*s>0)b.vy*=-E;hit=true;}
   return hit;
@@ -464,7 +470,7 @@ function integrate(live,after=false){
   const b=G.ball,ps=G.players;
   for(const p of ps){
     if(live){
-      const a=p.kick?PH.pak:PH.pa;p.vx+=p.ix*a;p.vy+=p.iy*a;
+      const a=(p.kick&&p.armed)?PH.pak:PH.pa;p.vx+=p.ix*a;p.vy+=p.iy*a;
       if(p.kick&&p.armed&&!after){
         const dx=b.x-p.x,dy=b.y-p.y,d=Math.hypot(dx,dy);
         if(d>0&&d-p.r-b.r<4&&!(PH.one&&G.lastKicker===p&&G.t1===p)){b.vx+=dx/d*PH.kick*b.im;b.vy+=dy/d*PH.kick*b.im;p.armed=false;G.kickoff=false;sKick(1);G.kseq++;touch(p);G.lastKicker=p;}
@@ -475,11 +481,12 @@ function integrate(live,after=false){
   for(const p of ps){p.x+=p.vx;p.y+=p.vy;p.vx*=PH.pd;p.vy*=PH.pd;}
   b.x+=b.vx;b.y+=b.vy;const bd=after?0.86:PH.bd;b.vx*=bd;b.vy*=bd;if(after&&Math.hypot(b.vx,b.vy)<0.05)b.vx=b.vy=0;
   // sekme katsayısı iki cismin katsayılarının çarpımı: oyuncu 0.5 × top 0.5 = 0.25
-  if(!after)for(const p of ps){if(collide(p,b,0.25)){G.kickoff=false;touch(p);}}
+  // Haxball sırası: top ilk cisim -> top/direk, top/oyuncu, top/duvar; sonra direk/oyuncu; sonra oyuncu/oyuncu
   for(const q of posts){if(collide(q,b,0.25))sKick(0.4);}
+  if(!after)for(const p of ps){if(collide(p,b,0.25)){G.kickoff=false;touch(p);}}
   ballWalls(b);
-  for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.length;j++)collide(ps[i],ps[j],0.25);
   for(const q of posts)for(const p of ps)collide(q,p,0.25);
+  for(let i=0;i<ps.length;i++)for(let j=i+1;j<ps.length;j++)collide(ps[i],ps[j],0.25);
   for(const p of ps){
     const mx=BX-PR,my=BY-PR;
     if(Math.abs(p.x)>mx){p.x=Math.sign(p.x)*mx;p.vx=0;}if(Math.abs(p.y)>my){p.y=Math.sign(p.y)*my;p.vy=0;}
@@ -993,12 +1000,14 @@ function draw(){
   ctx.fillStyle='rgba(243,241,232,.85)';ctx.beginPath();ctx.arc(0,0,4,0,Math.PI*2);ctx.fill();
   // kaleler
   for(const s of[-1,1]){
-    const x0=s*FW,x1=s*(FW+GD);
-    ctx.fillStyle='rgba(0,0,0,.18)';ctx.fillRect(Math.min(x0,x1),-GH,GD,2*GH);
+    const x0=s*FW,x1=s*(FW+GD),NR=GD-8;
+    // Haxball ağı: köşeler 90° yay (fizikteki ağla birebir)
+    const net=()=>{ctx.beginPath();ctx.moveTo(x0,-GH);ctx.arcTo(x1,-GH,x1,-GH+NR,NR);ctx.arcTo(x1,GH,x0,GH,NR);ctx.lineTo(x0,GH);};
+    ctx.save();net();ctx.closePath();ctx.fillStyle='rgba(0,0,0,.18)';ctx.fill();ctx.clip();
     ctx.strokeStyle='rgba(243,241,232,.25)';ctx.lineWidth=1;
     for(let y=-GH;y<=GH;y+=10){ctx.beginPath();ctx.moveTo(x0,y);ctx.lineTo(x1,y);ctx.stroke();}
     for(let k=0;k<=GD;k+=10){ctx.beginPath();ctx.moveTo(x0+s*k,-GH);ctx.lineTo(x0+s*k,GH);ctx.stroke();}
-    ctx.strokeStyle='#f3f1e8';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x0,-GH);ctx.lineTo(x1,-GH);ctx.lineTo(x1,GH);ctx.lineTo(x0,GH);ctx.stroke();
+    ctx.restore();ctx.strokeStyle='#f3f1e8';ctx.lineWidth=3;net();ctx.stroke();
   }
   for(const q of posts){ctx.fillStyle=G.kits[q.team].p;ctx.beginPath();ctx.arc(q.x,q.y,q.r,0,Math.PI*2);ctx.fill();ctx.lineWidth=2;ctx.strokeStyle='#000';ctx.stroke();}
   if(G.drill)drawDrill();
